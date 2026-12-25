@@ -8,11 +8,14 @@
 # Configuration (Easy to rebrand in one place)
 # ==============================================================================
 $script:AppBrand = @{
-    Name      = 'عبدول'
-    Subtitle  = '.Pro Optimizer'
-    Version   = '1.0.0'
-    CliName   = 'abdool'
-    DataDir   = (Join-Path $env:LOCALAPPDATA 'Abdool')
+    Name       = 'VoltX'
+    AuthorAr   = 'عبدول'
+    AuthorEn   = 'Abdool'
+    SubtitleAr = 'تصميم وتطوير: عبدول'
+    SubtitleEn = 'Created by Abdool'
+    Version    = '2.0.0'
+    CliName    = 'voltx'
+    DataDir    = (Join-Path $env:LOCALAPPDATA 'VoltX')
 }
 
 if (-not (Test-Path $script:AppBrand.DataDir)) {
@@ -25,7 +28,7 @@ if (-not (Test-Path $script:AppBrand.DataDir)) {
     }
 }
 $script:BackupPath = Join-Path $script:AppBrand.DataDir 'backup.json'
-$script:LogPath    = Join-Path $script:AppBrand.DataDir 'abdool.log'
+$script:LogPath    = Join-Path $script:AppBrand.DataDir 'voltx.log'
 
 # ==============================================================================
 # Native Memory API (Live RAM & Working Set Trimming)
@@ -101,6 +104,38 @@ function Invoke-FreeRam {
     $after = (Get-MemoryStats).UsedGB
     $freedMB = [math]::Max(0, [math]::Round(($before - $after) * 1024, 0))
     return "Trimmed $count processes. Freed approx. ${freedMB} MB (Used: $before -> $after GB)"
+}
+
+function Get-LiveNetworkSummary {
+    $res = [PSCustomObject]@{ Mode = 'Offline'; Label = 'Offline'; Signal = -1; SSID = '' }
+    try {
+        $wlan = & netsh wlan show interfaces 2>$null
+        if ($wlan) {
+            $stateLine = ($wlan | Select-String '^\s*State\s*:\s*(.+)$' | Select-Object -First 1)
+            if ($stateLine -and $stateLine.Matches[0].Groups[1].Value.Trim() -eq 'connected') {
+                $ssid = ''
+                $sig  = -1
+                $sLine = ($wlan | Select-String '^\s*SSID\s*:\s*(.+)$' | Select-Object -First 1)
+                if ($sLine) { $ssid = $sLine.Matches[0].Groups[1].Value.Trim() }
+                $gLine = ($wlan | Select-String '^\s*Signal\s*:\s*(\d+)%' | Select-Object -First 1)
+                if ($gLine) { $sig = [int]$gLine.Matches[0].Groups[1].Value }
+                $res.Mode = 'Wi-Fi'
+                $res.SSID = $ssid
+                $res.Signal = $sig
+                $res.Label = if ($sig -ge 0) { "Wi-Fi • $sig%" } else { 'Wi-Fi' }
+                return $res
+            }
+        }
+    } catch {}
+    try {
+        $up = Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' } | Select-Object -First 1
+        if ($up) {
+            $res.Mode = 'Ethernet'
+            $res.Label = 'Ethernet • Up'
+            $res.SSID = $up.Name
+        }
+    } catch {}
+    return $res
 }
 
 function Get-SystemHardwareInfo {
@@ -283,8 +318,8 @@ function Invoke-RestorePointCreate {
     if (Test-Path $rpPath) {
         New-ItemProperty -Path $rpPath -Name 'SystemRestorePointCreationFrequency' -Value 0 -PropertyType DWord -Force -ErrorAction SilentlyContinue | Out-Null
     }
-    Checkpoint-Computer -Description 'Abdool Backup' -RestorePointType 'MODIFY_SETTINGS' -ErrorAction Stop
-    return 'System Restore Point "Abdool Backup" created.'
+    Checkpoint-Computer -Description 'VoltX Backup' -RestorePointType 'MODIFY_SETTINGS' -ErrorAction Stop
+    return 'System Restore Point "VoltX Backup" created.'
 }
 
 function Invoke-WingetInstall([string]$PackageId, [string]$DisplayName) {
@@ -347,11 +382,12 @@ $script:Categories = @(
     @{ Id = 'presets';     Ar = 'الإعدادات الجاهزة';                  En = 'Presets';                            SubAr = 'اختيارات بنقرة واحدة. اختر إعداداً، راجع التعديلات، ثم اضغط تشغيل.';      SubEn = 'One-click selections. Pick a preset, review the tweaks, then click Run.' }
     @{ Id = 'performance'; Ar = 'الأداء';                             En = 'Performance';                        SubAr = 'الطاقة والمؤثرات والإقلاع وسلوك القرص مضبوطة للسرعة.';                    SubEn = 'Power, visuals, boot, and disk behavior tuned for speed.' }
     @{ Id = 'gaming';      Ar = 'الألعاب';                            En = 'Gaming';                             SubAr = 'زمن استجابة أقل، وثبات أفضل بالإطارات، وانقطاعات أقل.';                    SubEn = 'Lower latency, smoother frame pacing, and fewer interruptions.' }
-    @{ Id = 'network';     Ar = 'الشبكة';                             En = 'Network';                            SubAr = 'Ping أقل واتصال أنظف.';                                                    SubEn = 'Lower ping and a cleaner network stack.' }
+    @{ Id = 'network';     Ar = 'الشبكة والـ DNS';                    En = 'Network & DNS';                      SubAr = 'Ping أقل، أفضل DNS للألعاب وحجب الإعلانات، وتحسين TCP.';                 SubEn = 'Lower ping, gaming/ad-blocking DNS, and TCP tuning.' }
+    @{ Id = 'wifi';        Ar = 'الواي فاي والإنترنت Pro';            En = 'Wi-Fi & Internet Pro';               SubAr = 'تقوية إشارة الواي فاي، تقليل التقطيع، فحص Ping وعرض كلمة السر المحفوظة.'; SubEn = 'Boost Wi-Fi stability, cut lag spikes, ping test & saved Wi-Fi key viewer.' }
     @{ Id = 'ram';         Ar = 'الذاكرة (RAM)';                      En = 'Memory (RAM)';                       SubAr = 'قلّل استهلاك الذاكرة بالخلفية. اختر بالضبط شنو تريد تطفي.';                SubEn = 'Reduce background memory usage. Choose exactly what to turn off.' }
     @{ Id = 'privacy';     Ar = 'الخصوصية وإزالة الزوائد';            En = 'Privacy & Debloat';                  SubAr = 'أزِل التتبع والإعلانات والتطبيقات الجاهزة الزايدة.';                       SubEn = 'Remove telemetry, ads, suggestions, and preinstalled bloat.' }
     @{ Id = 'services';    Ar = 'الخدمات والتحديثات';                 En = 'Services & Updates';                 SubAr = 'خلّي ويندوز هادي ويمكن التنبؤ بسلوكه.';                                   SubEn = 'Keep Windows quiet and predictable.' }
-    @{ Id = 'appearance';  Ar = 'المظهر (بدون تأثير على الأداء)';     En = 'Appearance (Zero Perf Cost)';        SubAr = 'الشكل والإحساس بألوان عبدول الزمردية. ولا واحد منها يكلف أداء.';         SubEn = 'Abdool emerald look and feel. None of these cost performance.' }
+    @{ Id = 'appearance';  Ar = 'المظهر (بدون تأثير على الأداء)';     En = 'Appearance (Zero Perf Cost)';        SubAr = 'الشكل والإحساس بألوان VoltX — تصميم وتطوير: عبدول. ولا واحد يكلف أداء.';  SubEn = 'VoltX cyber emerald look & feel — Created by Abdool. Zero perf cost.' }
     @{ Id = 'tools';       Ar = 'الأدوات والصيانة';                   En = 'Tools & Maintenance';                SubAr = 'تنظيف وإصلاح وأدوات نظام. هذي إجراءات تُنفّذ مرة واحدة.';                  SubEn = 'Cleanup, repair, and system utilities. These are one-shot actions.' }
     @{ Id = 'apps';        Ar = 'التطبيقات';                          En = 'Apps';                               SubAr = 'تثبت تطبيقات مشهورة عبر winget.';                                          SubEn = 'Install popular applications via winget.' }
 )
@@ -420,10 +456,21 @@ $script:Presets = @(
         Id     = 'appearance_pack'
         NameAr = 'حزمة المظهر'
         NameEn = 'Appearance Pack'
-        DescAr = 'وضع داكن، لون زمردي، خلفية، وشريط مهام أنظف.'
-        DescEn = 'Dark mode, emerald accent, wallpaper, and a cleaner taskbar.'
+        DescAr = 'وضع داكن، لون زمردي-سيان، خلفية VoltX، وشريط مهام أنظف.'
+        DescEn = 'Dark mode, emerald-cyan accent, VoltX wallpaper, and cleaner taskbar.'
         Tweaks = @(
             'app_darkmode','app_purple_accent','app_wallpaper','app_ext_hidden','app_explorer_thispc','app_classic_ctx','app_clean_taskbar','app_desktop_icons','app_cleartype'
+        )
+    }
+    @{
+        Id     = 'wifi_boost'
+        NameAr = 'تسريع الواي فاي والإنترنت'
+        NameEn = 'Wi-Fi & Ping Boost'
+        DescAr = 'إيقاف توفير طاقة الواي فاي، DNS سريع، إيقاف تقييد الشبكة، TCP وتحسين Ping بدون تقطيع.'
+        DescEn = 'Disable Wi-Fi power saving, fast DNS, remove throttling, TCP & Nagle optimization for low ping.'
+        Tweaks = @(
+            'net_tcp','net_dns_cf','net_nic_powersave','net_qos','net_do_p2p','net_throttle_off',
+            'wifi_power_perf','wifi_roaming_low','wifi_sense_off','wifi_prefer_5ghz','wifi_refresh_cache','wifi_ping_test'
         )
     }
 )
@@ -551,6 +598,73 @@ $script:Tweaks = @(
         Id = 'net_do_p2p'; Cat = 'network'; Badge = 'safe'; Rec = $true
         NameAr = 'تعطيل Delivery Optimization (P2P)'; NameEn = 'Disable Delivery Optimization (P2P)'
         DescAr = 'يمنع رفع تحديثات ويندوز لأجهزة ثانية'; DescEn = 'Stops uploading Windows updates to other PCs'
+    }
+    @{
+        Id = 'net_dns_quad9'; Cat = 'network'; Badge = 'safe'; Rec = $false; Group = 'dns'
+        NameAr = 'DNS: Quad9 (9.9.9.9) — أمان وحماية'; NameEn = 'DNS: Quad9 (9.9.9.9) — Security'
+        DescAr = 'DNS آمن يحمي من المواقع الضارة والتصيد (بديل عن Cloudflare/Google)'; DescEn = 'Security-focused DNS blocking malicious domains (alternative to Cloudflare/Google)'
+    }
+    @{
+        Id = 'net_dns_adguard'; Cat = 'network'; Badge = 'safe'; Rec = $false; Group = 'dns'
+        NameAr = 'DNS: AdGuard (94.140.14.14) — حجب الإعلانات'; NameEn = 'DNS: AdGuard (94.140.14.14) — Ad Block'
+        DescAr = 'يقلل الإعلانات والمتتبعات على مستوى الشبكة بالكامل'; DescEn = 'Blocks ads and trackers network-wide (alternative DNS)'
+    }
+    @{
+        Id = 'net_throttle_off'; Cat = 'network'; Badge = 'safe'; Rec = $true
+        NameAr = 'إيقاف تقييد الشبكة أثناء الألعاب (NetworkThrottling)'; NameEn = 'Disable Network Throttling Index'
+        DescAr = 'يرفع حد معالجة حزم الشبكة وقت اللعب والبث المباشر'; DescEn = 'Removes MMCSS background network throttling during gaming & streaming'
+    }
+
+    # --- WI-FI & INTERNET PRO (10) ---
+    @{
+        Id = 'wifi_power_perf'; Cat = 'wifi'; Badge = 'safe'; Rec = $true
+        NameAr = 'تحسين كرت الواي فاي للألعاب (منع النوم)'; NameEn = 'Wi-Fi Adapter Max Performance (No Sleep)'
+        DescAr = 'يمنع ويندوز من فصل أو إضعاف كرت الواي فاي لتوفير الطاقة (يقلل قفزات Ping)'; DescEn = 'Stops Windows from putting the Wi-Fi card to sleep (prevents ping spikes)'
+    }
+    @{
+        Id = 'wifi_roaming_low'; Cat = 'wifi'; Badge = 'safe'; Rec = $true
+        NameAr = 'تقليل تقطيع التنقل (Wi-Fi Roaming)'; NameEn = 'Lower Wi-Fi Roaming Aggressiveness'
+        DescAr = 'يثبت الاتصال بالشبكة الحالية بدل البحث والتبديل المتكرر (إذا كان الكرت يدعمها)'; DescEn = 'Stays locked on current AP to avoid micro-drops while gaming (if supported)'
+    }
+    @{
+        Id = 'wifi_prefer_5ghz'; Cat = 'wifi'; Badge = 'safe'; Rec = $true
+        NameAr = 'تفضيل تردد 5GHz السريع (إذا مدعوم)'; NameEn = 'Prefer Fast 5GHz Wi-Fi Band'
+        DescAr = 'يجبر كرت الواي فاي على تفضيل شبكة 5GHz لسرعة أعلى وتشويش أقل'; DescEn = 'Prefers 5GHz over crowded 2.4GHz when supported by your adapter'
+    }
+    @{
+        Id = 'wifi_sense_off'; Cat = 'wifi'; Badge = 'safe'; Rec = $true
+        NameAr = 'تعطيل Wi-Fi Sense والمشاركة التلقائية'; NameEn = 'Disable Wi-Fi Sense & Auto-Connect Sharing'
+        DescAr = 'يمنع الاتصال التلقائي بشبكات مفتوحة أو مشاركة بيانات الاتصال'; DescEn = 'Prevents auto-joining open hotspots and sharing Wi-Fi credentials'
+    }
+    @{
+        Id = 'wifi_ping_test'; Cat = 'wifi'; Badge = ''; Rec = $true
+        NameAr = 'فحص سرعة الاستجابة والـ Ping الفوري'; NameEn = 'Run Live Ping Test (1.1.1.1 & 8.8.8.8)'
+        DescAr = 'يقيس أقل/متوسط/أعلى Ping ويسجّل النتيجة فوراً داخل السجل'; DescEn = 'Measures min/avg/max latency to Cloudflare & Google and logs results'
+    }
+    @{
+        Id = 'wifi_info_key'; Cat = 'wifi'; Badge = ''; Rec = $false
+        NameAr = 'عرض تفاصيل الواي فاي وكلمة السر المحفوظة'; NameEn = 'Show Wi-Fi Signal Info & Saved Password'
+        DescAr = 'يعرض اسم الشبكة، قوة الإشارة، التردد، السرعة، وكلمة السر في السجل'; DescEn = 'Prints SSID, signal %, band, link speed, and saved Wi-Fi key in Log'
+    }
+    @{
+        Id = 'wifi_refresh_cache'; Cat = 'wifi'; Badge = ''; Rec = $false
+        NameAr = 'إنعاش إشارة الواي فاي ومسح DNS و ARP'; NameEn = 'Refresh Wi-Fi Signal, Flush DNS & ARP'
+        DescAr = 'ينظّف كاش DNS وARP ويجدّد عنوان الشبكة لحل التهنيج المؤقت'; DescEn = 'Flushes DNS/ARP caches and refreshes active network configuration'
+    }
+    @{
+        Id = 'wifi_restart_adapter'; Cat = 'wifi'; Badge = ''; Rec = $false
+        NameAr = 'إعادة تشغيل كرت الواي فاي (حل التقطيع)'; NameEn = 'Restart Wi-Fi Adapter (Fix Stuttering)'
+        DescAr = 'يفصل كرت الواي فاي ويعيد تشغيله خلال ثوانٍ لحل مشاكل الاتصال المعلّق'; DescEn = 'Cycles the Wi-Fi adapter off and back on to fix stuck connections'
+    }
+    @{
+        Id = 'wifi_disable_ipv6'; Cat = 'wifi'; Badge = 'warn'; Rec = $false
+        NameAr = 'تعطيل IPv6 مؤقتاً (حل بطء بعض الراوترات)'; NameEn = 'Disable IPv6 on Active Adapters'
+        DescAr = 'يساعد مع بعض الراوترات القديمة أو الألعاب التي تهنّج على IPv6 (قابل للتراجع)'; DescEn = 'Fixes lag/timeouts on some older routers or games (reversible via Undo)'
+    }
+    @{
+        Id = 'wifi_open_settings'; Cat = 'wifi'; Badge = ''; Rec = $false
+        NameAr = 'فتح إعدادات الواي فاي والشبكة'; NameEn = 'Open Windows Wi-Fi Settings'
+        DescAr = 'يفتح صفحة الشبكة والواي فاي مباشرة في إعدادات ويندوز'; DescEn = 'Opens Windows Wi-Fi settings page directly'
     }
 
     # --- RAM (10) ---
@@ -697,12 +811,12 @@ $script:Tweaks = @(
     }
     @{
         Id = 'app_purple_accent'; Cat = 'appearance'; Badge = ''; Rec = $true
-        NameAr = 'لون عبدول الزمردي'; NameEn = 'عبدول Emerald Accent'
+        NameAr = 'لون VoltX الزمردي-سيان'; NameEn = 'عبدول Emerald Accent'
         DescAr = 'Emerald Teal على قائمة ابدأ وشريط المهام وأشرطة العنوان والحواف'; DescEn = 'Emerald teal across Start, Taskbar, title bars, and borders'
     }
     @{
         Id = 'app_wallpaper'; Cat = 'appearance'; Badge = ''; Rec = $true
-        NameAr = 'خلفية عبدول'; NameEn = 'عبدول Wallpaper'
+        NameAr = 'خلفية VoltX'; NameEn = 'عبدول Wallpaper'
         DescAr = 'خلفية داكنة بتوهج زمردي تُولّد تلقائياً (يمكن استرجاع القديمة)'; DescEn = 'Auto-generated obsidian wallpaper with emerald glow (reversible)'
     }
     @{
@@ -794,7 +908,7 @@ $script:Tweaks = @(
     }
     @{
         Id = 'tool_install_shortcut'; Cat = 'tools'; Badge = ''; Rec = $false
-        NameAr = 'تثبيت أمر abdool واختصار سطح المكتب'; NameEn = 'Install abdool Command & Desktop Shortcut'
+        NameAr = 'تثبيت أمر voltx واختصار سطح المكتب'; NameEn = 'Install voltx Command & Desktop Shortcut'
         DescAr = 'شغل الأداة من أي تيرمنال أو من أيقونة سطح المكتب'; DescEn = 'Launch from any terminal or desktop icon'
     }
 
@@ -833,6 +947,31 @@ $script:Tweaks = @(
         Id = 'pkg_vscode'; Cat = 'apps'; Badge = ''; Rec = $false; PkgId = 'Microsoft.VisualStudioCode'
         NameAr = 'Visual Studio Code'; NameEn = 'Visual Studio Code'
         DescAr = 'winget: Microsoft.VisualStudioCode'; DescEn = 'winget: Microsoft.VisualStudioCode'
+    }
+    @{
+        Id = 'pkg_discord'; Cat = 'apps'; Badge = ''; Rec = $false; PkgId = 'Discord.Discord'
+        NameAr = 'Discord'; NameEn = 'Discord'
+        DescAr = 'winget: Discord.Discord'; DescEn = 'winget: Discord.Discord'
+    }
+    @{
+        Id = 'pkg_steam'; Cat = 'apps'; Badge = ''; Rec = $false; PkgId = 'Valve.Steam'
+        NameAr = 'Steam'; NameEn = 'Steam'
+        DescAr = 'winget: Valve.Steam'; DescEn = 'winget: Valve.Steam'
+    }
+    @{
+        Id = 'pkg_obs'; Cat = 'apps'; Badge = ''; Rec = $false; PkgId = 'OBSProject.OBSStudio'
+        NameAr = 'OBS Studio'; NameEn = 'OBS Studio'
+        DescAr = 'winget: OBSProject.OBSStudio'; DescEn = 'winget: OBSProject.OBSStudio'
+    }
+    @{
+        Id = 'pkg_git'; Cat = 'apps'; Badge = ''; Rec = $false; PkgId = 'Git.Git'
+        NameAr = 'Git'; NameEn = 'Git'
+        DescAr = 'winget: Git.Git'; DescEn = 'winget: Git.Git'
+    }
+    @{
+        Id = 'pkg_everything'; Cat = 'apps'; Badge = ''; Rec = $false; PkgId = 'voidtools.Everything'
+        NameAr = 'Everything Search'; NameEn = 'Everything Search'
+        DescAr = 'winget: voidtools.Everything'; DescEn = 'winget: voidtools.Everything'
     }
 )
 
@@ -1103,6 +1242,167 @@ function Invoke-AbdTweak {
             $p = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization'
             if ($apply) { Set-AbdReg $Id $p 'DODownloadMode' 0; return 'Delivery Optimization P2P disabled.' }
             else        { Restore-AbdReg $Id $p 'DODownloadMode' -RemoveIfNoBackup; return 'Delivery Optimization P2P restored.' }
+        }
+        'net_dns_quad9' {
+            if ($apply) { Set-ActiveDns @('9.9.9.9','149.112.112.112'); return 'DNS set to Quad9 (9.9.9.9 / 149.112.112.112).' }
+            else        { Restore-ActiveDns; return 'DNS restored to previous/DHCP settings.' }
+        }
+        'net_dns_adguard' {
+            if ($apply) { Set-ActiveDns @('94.140.14.14','94.140.15.15'); return 'DNS set to AdGuard (94.140.14.14 / 94.140.15.15).' }
+            else        { Restore-ActiveDns; return 'DNS restored to previous/DHCP settings.' }
+        }
+        'net_throttle_off' {
+            $p = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile'
+            if ($apply) { Set-AbdReg $Id $p 'NetworkThrottlingIndex' ([int]-1); return 'NetworkThrottlingIndex disabled (0xFFFFFFFF).' }
+            else        { Restore-AbdReg $Id $p 'NetworkThrottlingIndex' 10; return 'NetworkThrottlingIndex restored to default (10).' }
+        }
+
+        # --- WI-FI & INTERNET PRO ---
+        'wifi_power_perf' {
+            $wifiAdapters = Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.InterfaceDescription -match 'Wi-Fi|Wireless|802\.11|WLAN' -or $_.PhysicalMediaType -match '802\.11|Wireless' }
+            $count = 0
+            foreach ($a in $wifiAdapters) {
+                try {
+                    if ($apply) { Disable-NetAdapterPowerManagement -Name $a.Name -ErrorAction SilentlyContinue }
+                    else        { Enable-NetAdapterPowerManagement -Name $a.Name -ErrorAction SilentlyContinue }
+                    $count++
+                } catch {}
+            }
+            $clsRoot = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}'
+            if (Test-Path $clsRoot) {
+                Get-ChildItem $clsRoot -ErrorAction SilentlyContinue | ForEach-Object {
+                    try {
+                        $props = Get-ItemProperty -Path $_.PSPath -ErrorAction SilentlyContinue
+                        if ($props.DriverDesc -match 'Wi-Fi|Wireless|802\.11|WLAN') {
+                            if ($apply) { Set-AbdReg $Id $_.PSPath 'PnPCapabilities' 24 }
+                            else        { Restore-AbdReg $Id $_.PSPath 'PnPCapabilities' 0 }
+                        }
+                    } catch {}
+                }
+            }
+            return $(if ($apply) { "Wi-Fi max performance enabled on $count adapter(s) (no sleep)." } else { "Wi-Fi power management restored on $count adapter(s)." })
+        }
+        'wifi_roaming_low' {
+            $wifiAdapters = Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.InterfaceDescription -match 'Wi-Fi|Wireless|802\.11|WLAN' -or $_.PhysicalMediaType -match '802\.11|Wireless' }
+            $changed = 0
+            foreach ($a in $wifiAdapters) {
+                $prop = Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match 'Roaming' } | Select-Object -First 1
+                if ($prop) {
+                    try {
+                        if ($apply) {
+                            $target = ($prop.ValidDisplayValues | Where-Object { $_ -match 'Lowest|Low|Medium-Low|1\.|2\.' } | Select-Object -First 1)
+                            if ($target) { Set-NetAdapterAdvancedProperty -Name $a.Name -DisplayName $prop.DisplayName -DisplayValue $target -ErrorAction Stop; $changed++ }
+                        } else {
+                            $target = ($prop.ValidDisplayValues | Where-Object { $_ -match 'Medium|Default|3\.' } | Select-Object -First 1)
+                            if ($target) { Set-NetAdapterAdvancedProperty -Name $a.Name -DisplayName $prop.DisplayName -DisplayValue $target -ErrorAction Stop; $changed++ }
+                        }
+                    } catch {}
+                }
+            }
+            return $(if ($changed -gt 0) { "Wi-Fi Roaming updated on $changed adapter(s)." } else { 'No compatible Roaming setting found on current adapter(s).' })
+        }
+        'wifi_prefer_5ghz' {
+            $wifiAdapters = Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.InterfaceDescription -match 'Wi-Fi|Wireless|802\.11|WLAN' -or $_.PhysicalMediaType -match '802\.11|Wireless' }
+            $changed = 0
+            foreach ($a in $wifiAdapters) {
+                $prop = Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match 'Preferred Band|Band' } | Select-Object -First 1
+                if ($prop) {
+                    try {
+                        if ($apply) {
+                            $target = ($prop.ValidDisplayValues | Where-Object { $_ -match '5\s*GHz|5G' } | Select-Object -First 1)
+                            if ($target) { Set-NetAdapterAdvancedProperty -Name $a.Name -DisplayName $prop.DisplayName -DisplayValue $target -ErrorAction Stop; $changed++ }
+                        } else {
+                            $target = ($prop.ValidDisplayValues | Where-Object { $_ -match 'No Preference|Auto|Default' } | Select-Object -First 1)
+                            if ($target) { Set-NetAdapterAdvancedProperty -Name $a.Name -DisplayName $prop.DisplayName -DisplayValue $target -ErrorAction Stop; $changed++ }
+                        }
+                    } catch {}
+                }
+            }
+            return $(if ($changed -gt 0) { "Preferred 5GHz band applied on $changed adapter(s)." } else { 'Adapter does not expose Preferred Band setting (or no Wi-Fi card).' })
+        }
+        'wifi_sense_off' {
+            $p = 'HKLM:\SOFTWARE\Microsoft\PolicyManager\default\WiFi\AllowWiFiHotSpotReporting'
+            $a = 'HKLM:\SOFTWARE\Microsoft\PolicyManager\default\WiFi\AllowAutoConnectToWiFiSenseHotspots'
+            if ($apply) {
+                Set-AbdReg $Id $p 'value' 0
+                Set-AbdReg $Id $a 'value' 0
+                return 'Wi-Fi Sense and hotspot sharing disabled.'
+            } else {
+                Restore-AbdReg $Id $p 'value' 1
+                Restore-AbdReg $Id $a 'value' 1
+                return 'Wi-Fi Sense policies restored.'
+            }
+        }
+        'wifi_ping_test' {
+            if (-not $apply) { return 'Diagnostic tool (nothing to undo).' }
+            $results = @()
+            foreach ($target in @('1.1.1.1','8.8.8.8')) {
+                try {
+                    $pings = Test-Connection -ComputerName $target -Count 4 -ErrorAction Stop | Select-Object -ExpandProperty ResponseTime
+                    $min = ($pings | Measure-Object -Minimum).Minimum
+                    $avg = [math]::Round(($pings | Measure-Object -Average).Average, 1)
+                    $max = ($pings | Measure-Object -Maximum).Maximum
+                    $results += "$target => min ${min}ms / avg ${avg}ms / max ${max}ms"
+                } catch {
+                    $results += "$target => unreachable"
+                }
+            }
+            return "Ping Test: " + ($results -join ' | ')
+        }
+        'wifi_info_key' {
+            if (-not $apply) { return 'Read-only diagnostic (nothing to undo).' }
+            $iface = & netsh wlan show interfaces 2>$null
+            if (-not $iface) { return 'No Wi-Fi interface detected on this PC.' }
+            $ssidLine = ($iface | Select-String '^\s*SSID\s*:\s*(.+)$' | Select-Object -First 1)
+            $sigLine  = ($iface | Select-String '^\s*Signal\s*:\s*(.+)$' | Select-Object -First 1)
+            $rateLine = ($iface | Select-String '^\s*Receive rate.*:\s*(.+)$' | Select-Object -First 1)
+            $bandLine = ($iface | Select-String '^\s*Radio type\s*:\s*(.+)$' | Select-Object -First 1)
+            $chanLine = ($iface | Select-String '^\s*Channel\s*:\s*(.+)$' | Select-Object -First 1)
+            $ssid = if ($ssidLine) { $ssidLine.Matches[0].Groups[1].Value.Trim() } else { '' }
+            if (-not $ssid) { return 'Wi-Fi is not currently connected.' }
+            $prof = & netsh wlan show profile name="$ssid" key=clear 2>$null
+            $keyLine = ($prof | Select-String '^\s*Key Content\s*:\s*(.+)$' | Select-Object -First 1)
+            $pw = if ($keyLine) { $keyLine.Matches[0].Groups[1].Value.Trim() } else { '(hidden/none)' }
+            $sig  = if ($sigLine) { $sigLine.Matches[0].Groups[1].Value.Trim() } else { '?' }
+            $rate = if ($rateLine) { $rateLine.Matches[0].Groups[1].Value.Trim() + ' Mbps' } else { '?' }
+            $band = if ($bandLine) { $bandLine.Matches[0].Groups[1].Value.Trim() } else { '?' }
+            $chan = if ($chanLine) { $chanLine.Matches[0].Groups[1].Value.Trim() } else { '?' }
+            return "SSID: $ssid | Signal: $sig | Speed: $rate | Radio: $band | Ch: $chan | Password: $pw"
+        }
+        'wifi_refresh_cache' {
+            if (-not $apply) { return 'One-shot refresh action.' }
+            ipconfig /flushdns | Out-Null
+            arp -d * 2>$null | Out-Null
+            ipconfig /registerdns | Out-Null
+            return 'DNS cache flushed, ARP cleared, and DNS registration refreshed.'
+        }
+        'wifi_restart_adapter' {
+            if (-not $apply) { return 'One-shot restart action.' }
+            $wifiAdapters = Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.InterfaceDescription -match 'Wi-Fi|Wireless|802\.11|WLAN' -or $_.PhysicalMediaType -match '802\.11|Wireless' }
+            if (-not $wifiAdapters) { return 'No Wi-Fi adapter found to restart.' }
+            foreach ($a in $wifiAdapters) {
+                Disable-NetAdapter -Name $a.Name -Confirm:$false -ErrorAction SilentlyContinue
+                Start-Sleep -Seconds 2
+                Enable-NetAdapter -Name $a.Name -Confirm:$false -ErrorAction SilentlyContinue
+            }
+            return "Restarted $($wifiAdapters.Count) Wi-Fi adapter(s)."
+        }
+        'wifi_disable_ipv6' {
+            $adapters = Get-NetAdapter -Physical -ErrorAction SilentlyContinue
+            $count = 0
+            foreach ($a in $adapters) {
+                try {
+                    if ($apply) { Disable-NetAdapterBinding -Name $a.Name -ComponentID 'ms_tcpip6' -ErrorAction Stop }
+                    else        { Enable-NetAdapterBinding -Name $a.Name -ComponentID 'ms_tcpip6' -ErrorAction Stop }
+                    $count++
+                } catch {}
+            }
+            return $(if ($apply) { "IPv6 disabled on $count physical adapter(s)." } else { "IPv6 re-enabled on $count physical adapter(s)." })
+        }
+        'wifi_open_settings' {
+            if (-not $apply) { return 'Launcher action.' }
+            Start-Process 'ms-settings:network-wifi'
+            return 'Opened Windows Wi-Fi settings.'
         }
 
         # --- RAM ---
@@ -1440,7 +1740,7 @@ function Invoke-AbdTweak {
             }
         }
         'app_wallpaper' {
-            $wpPath = Join-Path $script:AppBrand.DataDir 'abdool_wallpaper.png'
+            $wpPath = Join-Path $script:AppBrand.DataDir 'voltx_wallpaper.png'
             $desk = 'HKCU:\Control Panel\Desktop'
             if ($apply) {
                 Backup-RegValue $Id $desk 'Wallpaper'
